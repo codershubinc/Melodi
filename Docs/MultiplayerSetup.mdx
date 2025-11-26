@@ -1,0 +1,124 @@
+# Project: Basic Local Multiplayer with Unity (Netcode for GameObjects)
+
+## 1. Overview & Architecture
+
+**Goal:** Create a synchronized 3D scene where two players can join a local server (localhost) and move independent cubes.
+**Stack:** Unity 2022.3 LTS (or later), C#, Netcode for GameObjects (Official Unity Library).
+**Network Topology:** "Host-Server" model.
+
+- **Host:** Acts as both the Server and Player 1.
+- **Client:** Connects to the Host and acts as Player 2.
+- **Protocol:** UDP (via Unity Transport).
+
+---
+
+## 2. Prerequisites & Installation
+
+### Step 2.1: Install the Package
+
+Unity does not include multiplayer by default. You must add it via the Package Manager.
+
+**Status:** ✅ Completed
+**Action:** Added `com.unity.netcode.gameobjects` to `Packages/manifest.json`.
+
+### Step 2.2: The Network Manager
+
+In backend terms, this is your `main.go` or `server.js` entry point. It handles handshakes and connection states.
+
+**Status:** ⏳ In Progress (User Action Required)
+
+**Instructions:**
+
+1.  **Create the Object:**
+    - Right-click in the **Hierarchy** -> **Create Empty**.
+    - Name it `NetworkManager`.
+2.  **Add the Component:**
+    - Select the `NetworkManager` object.
+    - In the **Inspector**, click **Add Component**.
+    - Search for and select `NetworkManager`.
+3.  **Select Transport:**
+    - In the `NetworkManager` component, look for the **Network Transport** field.
+    - Click **Select Transport** -> Choose `UnityTransport`.
+    - _Note:_ This defaults to `127.0.0.1` (localhost) and port `7777`. Perfect for local testing.
+
+---
+
+## 3. Creating the Player (The Entity)
+
+**Status:** ✅ Completed (User Action)
+**Action:** Created `Player` prefab with `NetworkObject` component and registered it in `NetworkManager`.
+
+## 4. Coding the Logic (C# Script)
+
+**Status:** ⏳ In Progress
+**Action:** Create `PlayerNetwork.cs` and attach to Player prefab.
+
+### The Code
+
+```csharp
+using Unity.Netcode;
+using UnityEngine;
+
+public class PlayerNetwork : NetworkBehaviour
+{
+    void Update()
+    {
+        // 1. Check Authority: Is this MY character?
+        if (!IsOwner) return;
+
+        // 2. Input Logic
+        Vector3 moveDir = Vector3.zero;
+        if (Input.GetKey(KeyCode.W)) moveDir.z = +1f;
+        if (Input.GetKey(KeyCode.S)) moveDir.z = -1f;
+        if (Input.GetKey(KeyCode.A)) moveDir.x = -1f;
+        if (Input.GetKey(KeyCode.D)) moveDir.x = +1f;
+
+        float moveSpeed = 3f;
+
+        // 3. Move locally
+        transform.position += moveDir * moveSpeed * Time.deltaTime;
+    }
+}
+```
+
+### Step 4.1: Syncing Position
+
+The code above moves the player on _your_ screen. To make other players see it, we need to sync the transform.
+
+1.  Select your **Player Prefab**.
+2.  Add Component -> **NetworkTransform**.
+    - _Note:_ This component automatically syncs position, rotation, and scale across the network.
+
+## 5. Testing (Quick UI)
+
+**Status:** ✅ Completed
+**Action:** Created `NetworkManagerUI.cs` for easy testing buttons.
+
+### Instructions
+
+1.  **Attach Script:** Drag the `NetworkManagerUI.cs` script onto your **NetworkManager** object in the scene.
+2.  **Play Mode:** Press Play in Unity.
+3.  **Test:** You will see buttons in the top-left corner.
+    - Click **Host** to start as a player + server.
+    - (To test multiplayer, you need a second instance. Build the game or use a package like "ParrelSync").
+
+## 6. Adding a Background & Visuals
+
+**Status:** ⏳ Pending User Action
+
+To see the movement clearly, we need a floor.
+
+1.  **Create Floor:** Right-click Hierarchy -> **3D Object** -> **Plane**.
+    - Reset its position to (0, 0, 0).
+    - Scale it up if needed (e.g., 2, 1, 2).
+2.  **Visuals:** The updated `PlayerNetwork.cs` now assigns a **random color** to each player so you can tell them apart!
+
+## 7. Running 2 Characters (Host + Client)
+
+1.  **Build the Game:** Go to **File** -> **Build Settings** -> **Build and Run**.
+    - This opens the game in a standalone window.
+    - Click **Host** in this window. (This is Player 1, Red/Blue/Random).
+2.  **Editor:** Go back to the Unity Editor.
+    - Press **Play**.
+    - Click **Client**. (This is Player 2, a different color).
+3.  **Result:** You should see two capsules on the plane. Moving WASD in one window moves one capsule; moving WASD in the other moves the other.

@@ -67,5 +67,7 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "Melodi.slnx"
+    "dotnet.defaultSolution": "Melodi.slnx",
+    "editor.formatOnSave": true,
+    "files.autoSave": "afterDelay"
 }
