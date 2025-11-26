@@ -1,6 +1,18 @@
 # Troubleshooting: "No Android Module Loaded" on Linux
 
-If Unity Hub says "Installed" but the Editor says "No module loaded", follow these steps in order.
+## Symptom: Compilation Errors
+If you see errors like:
+> `error CS0234: The type or namespace name 'AndroidExternalToolsSettings' does not exist in the namespace 'UnityEditor.Android'`
+
+This confirms that the **Android Build Support module is NOT installed** or is corrupted. Unity is trying to compile Android-specific code but cannot find the Android libraries.
+
+## Symptom: "Download failed: There is not enough storage"
+If you tried to install the module and saw this error, it is likely because your **`/tmp` directory is full**. Unity downloads temporary files there before installing.
+
+### Fix for Storage / Tmp Issue
+1.  **Reboot your computer.** This usually clears the `/tmp` folder on Linux.
+2.  **Check disk space:** Ensure you have at least 5-10GB free on your main drive.
+3.  **Retry Installation:** Open Unity Hub and try adding the Android Build Support module again.
 
 ## 1. Check External Tools
 
