@@ -1,14 +1,23 @@
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
 public class PlayerNetwork : NetworkBehaviour
 {
+    [Header("Movement Settings")]
     [SerializeField] private float moveSpeed = 3f;
     [SerializeField] private float rotateSpeed = 10f;
 
+    [Header("Visual Settings")]
+    [SerializeField] private bool useRandomColor = false;
+    [SerializeField] private List<Sprite> characterSprites = new List<Sprite>(); // Drag multiple images here!
+
     // Sync a random color so we can tell players apart
     private readonly NetworkVariable<Color> _netColor = new NetworkVariable<Color>();
+
+    // Sync the chosen sprite index
+    private readonly NetworkVariable<int> _netSpriteIndex = new NetworkVariable<int>();
 
     // Sync the player name
     // FixedString32Bytes is optimized for network bandwidth
@@ -18,21 +27,52 @@ public class PlayerNetwork : NetworkBehaviour
     {
         Debug.Log($"Player Spawned! Owner ID: {OwnerClientId}");
 
-        // Server assigns a random color to this player
+        // Server setup
         if (IsServer)
         {
-            _netColor.Value = new Color(Random.value, Random.value, Random.value);
+            // 2. Pick Random Color (if enabled)
+            if (useRandomColor)
+            {
+                _netColor.Value = new Color(Random.value, Random.value, Random.value);
+            }
+            else
+            {
+                _netColor.Value = Color.white;
+            }
         }
 
-        // If this is MY player, I need to tell the server my name
+        // If this is MY player, I need to tell the server my name and character choice
         if (IsOwner)
         {
+            LocalPlayerInstance = this;
             SetPlayerNameServerRpc(PlayerNameStorage.Username);
+            SetCharacterSpriteServerRpc(PlayerNameStorage.CharacterIndex);
         }
 
-        // Listen for changes to update the visual
+        // Listen for changes
         _netColor.OnValueChanged += (Color oldVal, Color newVal) => ApplyColor(newVal);
+        _netSpriteIndex.OnValueChanged += (int oldVal, int newVal) => ApplySprite(newVal);
+
+        // Apply initial values
         ApplyColor(_netColor.Value);
+        ApplySprite(_netSpriteIndex.Value);
+    }
+
+    private void ApplySprite(int index)
+    {
+        if (characterSprites.Count > 0 && index >= 0 && index < characterSprites.Count)
+        {
+            if (TryGetComponent<SpriteRenderer>(out var sr))
+            {
+                sr.sprite = characterSprites[index];
+            }
+        }
+    }
+
+    [ServerRpc]
+    private void SetCharacterSpriteServerRpc(int index)
+    {
+        _netSpriteIndex.Value = index;
     }
 
     [ServerRpc]
@@ -66,30 +106,74 @@ public class PlayerNetwork : NetworkBehaviour
         }
     }
 
+    // Server-side input state
+    private Vector2 _serverInput;
+    // Client-side optimization to avoid spamming RPCs
+    private Vector2 _lastSentInput;
+
+    // Static reference to the local player so UI can find it easily
+    public static PlayerNetwork LocalPlayerInstance;
+
+    // Input from on-screen buttons
+    public Vector2 MobileInput { get; set; }
+
+    private Rigidbody2D _rb;
+
+    private void Awake()
+    {
+        _rb = GetComponent<Rigidbody2D>();
+    }
+
     void Update()
     {
-        // 1. Check Authority: Is this MY character?
-        // If we are not the owner (the player who spawned this), we don't want to control it.
-        if (!IsOwner) return;
-
-        // 2. Input Logic (2D Movement: X and Y)
-        Vector3 moveDir = Vector3.zero;
-        if (Input.GetKey(KeyCode.W)) moveDir.y = +1f; // Up
-        if (Input.GetKey(KeyCode.S)) moveDir.y = -1f; // Down
-        if (Input.GetKey(KeyCode.A)) moveDir.x = -1f; // Left
-        if (Input.GetKey(KeyCode.D)) moveDir.x = +1f; // Right
-
-        // 3. Move
-        if (moveDir.magnitude > 0)
+        // 1. Server Movement Logic
+        if (IsServer)
         {
-            moveDir.Normalize();
-
-            // Move
-            transform.position += moveDir * moveSpeed * Time.deltaTime;
-
-            // Optional: Simple 2D Rotation (Face direction)
-            // float angle = Mathf.Atan2(moveDir.y, moveDir.x) * Mathf.Rad2Deg;
-            // transform.rotation = Quaternion.AngleAxis(angle - 90, Vector3.forward);
+            if (_rb != null)
+            {
+                // Physics-based movement (handles collisions)
+                _rb.linearVelocity = _serverInput * moveSpeed;
+            }
+            else
+            {
+                // Fallback: Transform-based movement (no collision physics)
+                if (_serverInput.sqrMagnitude > 0)
+                {
+                    transform.position += (Vector3)_serverInput * moveSpeed * Time.deltaTime;
+                }
+            }
         }
+
+        // 2. Client Input Logic
+        if (IsOwner)
+        {
+            Vector2 moveDir = Vector2.zero;
+
+            // Keyboard Input
+            if (Input.GetKey(KeyCode.W)) moveDir.y = +1f;
+            if (Input.GetKey(KeyCode.S)) moveDir.y = -1f;
+            if (Input.GetKey(KeyCode.A)) moveDir.x = -1f;
+            if (Input.GetKey(KeyCode.D)) moveDir.x = +1f;
+
+            // Combine with Mobile Input
+            moveDir += MobileInput;
+
+            // Clamp magnitude so diagonal isn't faster
+            if (moveDir.magnitude > 1f) moveDir.Normalize();
+            else if (moveDir.magnitude > 0) moveDir.Normalize(); // Normalize if moving at all
+
+            // Only send RPC if input has changed to save bandwidth
+            if (moveDir != _lastSentInput)
+            {
+                UpdateInputServerRpc(moveDir);
+                _lastSentInput = moveDir;
+            }
+        }
+    }
+
+    [ServerRpc]
+    private void UpdateInputServerRpc(Vector2 input)
+    {
+        _serverInput = input;
     }
 }
