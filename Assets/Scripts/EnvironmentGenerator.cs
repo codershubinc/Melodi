@@ -16,7 +16,14 @@ public class EnvironmentGenerator : MonoBehaviour
         Random.InitState(42);
 
         CreateWalls();
-        CreateStones();
+        CreateDivider();
+        // CreateStones(); // Disabled for Runner Mode
+    }
+
+    private void CreateDivider()
+    {
+        // Create a horizontal line in the middle
+        SpawnWall(Vector3.zero, new Vector2(mapSize.x, 0.2f));
     }
 
     private void CreateWalls()

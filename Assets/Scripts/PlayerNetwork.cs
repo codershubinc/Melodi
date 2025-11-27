@@ -23,9 +23,19 @@ public class PlayerNetwork : NetworkBehaviour
     // FixedString32Bytes is optimized for network bandwidth
     public readonly NetworkVariable<FixedString32Bytes> NetworkName = new NetworkVariable<FixedString32Bytes>();
 
+    // Score System
+    public readonly NetworkVariable<int> Score = new NetworkVariable<int>(0);
+
+    // Lane System (0 = Top, 1 = Bottom)
+    public int LaneID { get; private set; }
+
     public override void OnNetworkSpawn()
     {
         Debug.Log($"Player Spawned! Owner ID: {OwnerClientId}");
+
+        // Assign Lane based on Client ID (Host = 0 = Top, Client = 1 = Bottom)
+        // In a real game, use a Lobby manager, but this works for 2 players.
+        LaneID = (int)OwnerClientId % 2;
 
         // Server setup
         if (IsServer)
@@ -102,7 +112,8 @@ public class PlayerNetwork : NetworkBehaviour
             style.normal.textColor = Color.white;
             style.fontSize = 20;
 
-            GUI.Label(new Rect(screenPos.x - 50, screenPos.y - 50, 100, 50), NetworkName.Value.ToString(), style);
+            string labelText = $"{NetworkName.Value}\nScore: {Score.Value}";
+            GUI.Label(new Rect(screenPos.x - 100, screenPos.y - 50, 200, 100), labelText, style);
         }
     }
 
@@ -124,8 +135,27 @@ public class PlayerNetwork : NetworkBehaviour
         _rb = GetComponent<Rigidbody2D>();
     }
 
+    public void TakeHit()
+    {
+        if (IsServer)
+        {
+            Score.Value -= 10; // Penalty for hitting obstacle
+            // Optional: Add knockback or stun here
+        }
+    }
+
     void Update()
     {
+        // Stop everything if game is over
+        if (GameTimer.Instance != null && GameTimer.Instance.IsGameOver.Value) return;
+
+        // 0. Score Increase over time (Survival Score)
+        if (IsServer)
+        {
+            // Increase score every frame (or use a timer for cleaner numbers)
+            if (Time.frameCount % 60 == 0) Score.Value += 1;
+        }
+
         // 1. Server Movement Logic
         if (IsServer)
         {
@@ -142,6 +172,9 @@ public class PlayerNetwork : NetworkBehaviour
                     transform.position += (Vector3)_serverInput * moveSpeed * Time.deltaTime;
                 }
             }
+
+            // Clamp Position to Lane
+            ClampPositionToLane();
         }
 
         // 2. Client Input Logic
@@ -175,5 +208,24 @@ public class PlayerNetwork : NetworkBehaviour
     private void UpdateInputServerRpc(Vector2 input)
     {
         _serverInput = input;
+    }
+
+    private void ClampPositionToLane()
+    {
+        Vector3 pos = transform.position;
+
+        if (LaneID == 0) // Top Lane
+        {
+            pos.y = Mathf.Clamp(pos.y, 0.5f, 4.5f);
+        }
+        else // Bottom Lane
+        {
+            pos.y = Mathf.Clamp(pos.y, -4.5f, -0.5f);
+        }
+
+        // Also clamp X to stay on screen
+        pos.x = Mathf.Clamp(pos.x, -8f, 8f);
+
+        transform.position = pos;
     }
 }

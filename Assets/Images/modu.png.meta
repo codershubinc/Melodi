@@ -132,10 +132,10 @@ TextureImporter:
       name: modu_0
       rect:
         serializedVersion: 2
-        x: 8
+        x: 0
         y: 0
-        width: 593
-        height: 375
+        width: 612
+        height: 408
       alignment: 9
       pivot: {x: 0.5231893, y: 0.452329}
       border: {x: 0, y: 0, z: 0, w: 0}
